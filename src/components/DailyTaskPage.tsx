@@ -1,113 +1,55 @@
 import { Calendar, Upload, Users, CheckCircle, Flame, Trophy, Clock, FileText, Award } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { getTasks, getSubmissionsByUser, createSubmission, incrementTaskSubmissions, Task, Submission } from '../services/tasksService';
+import { useAuth } from '../contexts/AuthContext';
+import { getUserById, updateDailyStreak, DailyStreak } from '../services/usersService';
 
-interface Task {
-  id: string;
-  date: string;
-  title: string;
-  description: string;
-  difficulty: 'Easy' | 'Medium' | 'Hard';
-  postedBy: string;
-  deadline: string;
-  submissions: number;
-}
-
-interface Submission {
-  id: string;
-  taskId: string;
-  taskTitle: string;
-  submittedOn: string;
-  teamMembers: string[];
-  status: 'pending' | 'approved' | 'rejected';
-  score?: number;
-}
-
-interface DailyStreak {
-  currentStreak: number;
-  longestStreak: number;
-  lastSubmissionDate: string;
-  totalSubmissions: number;
-  canSubmitToday: boolean;
-}
-
-const tasks: Task[] = [
-  {
-    id: '1',
-    date: 'December 21, 2024',
-    title: 'Binary Search Tree Implementation',
-    description: 'Implement a balanced Binary Search Tree with insert, delete, and search operations. Include time complexity analysis.',
-    difficulty: 'Medium',
-    postedBy: 'Dr. Rajesh Kumar',
-    deadline: 'December 21, 2024 11:59 PM',
-    submissions: 42,
-  },
-  {
-    id: '2',
-    date: 'December 20, 2024',
-    title: 'Dynamic Programming - Knapsack Problem',
-    description: 'Solve the 0/1 Knapsack problem using dynamic programming approach with optimization techniques.',
-    difficulty: 'Hard',
-    postedBy: 'Prof. Anita Sharma',
-    deadline: 'December 20, 2024 11:59 PM',
-    submissions: 38,
-  },
-  {
-    id: '3',
-    date: 'December 19, 2024',
-    title: 'Graph Traversal Algorithms',
-    description: 'Implement BFS and DFS traversal algorithms for both directed and undirected graphs.',
-    difficulty: 'Easy',
-    postedBy: 'Dr. Rajesh Kumar',
-    deadline: 'December 19, 2024 11:59 PM',
-    submissions: 51,
-  },
-];
-
-const mySubmissions: Submission[] = [
-  {
-    id: 's1',
-    taskId: '3',
-    taskTitle: 'Graph Traversal Algorithms',
-    submittedOn: 'December 19, 2024 09:30 PM',
-    teamMembers: ['REG001', 'REG002', 'REG003', 'REG004', 'REG005'],
-    status: 'approved',
-    score: 95,
-  },
-  {
-    id: 's2',
-    taskId: '2',
-    taskTitle: 'Dynamic Programming - Knapsack Problem',
-    submittedOn: 'December 20, 2024 10:15 PM',
-    teamMembers: ['REG006', 'REG007', 'REG008', 'REG009', 'REG010'],
-    status: 'pending',
-  },
-];
-
-const difficultyConfig = {
+export function DailyTaskPage() {
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [mySubmissions, setMySubmissions] = useState<Submission[]>([]);
+  const [loading, setLoading] = useState(true);
+  const { currentUser } = useAuth();
+  const [dailyStreak, setDailyStreak] = useState<DailyStreak | null>(null);
+  const difficultyConfig = {
   Easy: { color: 'bg-gradient-to-r from-green-500 to-green-600', text: 'text-green-700', bg: 'bg-green-50/80' },
   Medium: { color: 'bg-gradient-to-r from-amber-500 to-amber-600', text: 'text-amber-700', bg: 'bg-amber-50/80' },
   Hard: { color: 'bg-gradient-to-r from-red-500 to-red-600', text: 'text-red-700', bg: 'bg-red-50/80' },
 };
 
-const statusConfig = {
-  pending: { text: 'Under Review', color: 'text-amber-600', bg: 'bg-amber-50/80' },
-  approved: { text: 'Approved', color: 'text-green-600', bg: 'bg-green-50/80' },
-  rejected: { text: 'Rejected', color: 'text-red-600', bg: 'bg-red-50/80' },
-};
+  const statusConfig = {
+    pending: { text: 'Under Review', color: 'text-amber-600', bg: 'bg-amber-50/80' },
+    approved: { text: 'Approved', color: 'text-green-600', bg: 'bg-green-50/80' },
+    rejected: { text: 'Rejected', color: 'text-red-600', bg: 'bg-red-50/80' },
+  };
 
-export function DailyTaskPage() {
   const [showSubmissionForm, setShowSubmissionForm] = useState(false);
   const [registerNumbers, setRegisterNumbers] = useState(['', '', '', '', '']);
-  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
+  const [fileURL, setFileURL] = useState('');
 
-  // Mock user streak data
-  const [dailyStreak] = useState<DailyStreak>({
-    currentStreak: 7,
-    longestStreak: 12,
-    lastSubmissionDate: '2024-12-20',
-    totalSubmissions: 45,
-    canSubmitToday: true,
-  });
+  useEffect(() => {
+    fetchData();
+  }, [currentUser]);
+
+  const fetchData = async () => {
+    if (!currentUser) return;
+    try {
+      setLoading(true);
+      const [tasksData, submissionsData, userData] = await Promise.all([
+        getTasks(),
+        getSubmissionsByUser(currentUser.uid),
+        getUserById(currentUser.uid)
+      ]);
+      setTasks(tasksData);
+      setMySubmissions(submissionsData);
+      if (userData) {
+        setDailyStreak(userData.dailyStreak);
+      }
+    } catch (error) {
+      console.error('Failed to fetch data:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleRegisterNumberChange = (index: number, value: string) => {
     const newNumbers = [...registerNumbers];
@@ -115,19 +57,62 @@ export function DailyTaskPage() {
     setRegisterNumbers(newNumbers);
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      setUploadedFile(e.target.files[0]);
+  const handleSubmit = async () => {
+    if (!currentUser || !tasks[0] || !fileURL.trim()) return;
+
+    try {
+      const todayTask = tasks[0];
+      const submission: Omit<Submission, 'id'> = {
+        taskId: todayTask.id,
+        taskTitle: todayTask.title,
+        submittedOn: new Date().toISOString(),
+        teamMembers: registerNumbers.filter(r => r.trim()),
+        status: 'pending',
+        fileURL: fileURL
+      };
+
+      await createSubmission(submission);
+      await incrementTaskSubmissions(todayTask.id);
+
+      // Update streak
+      if (dailyStreak) {
+        const newStreak: Partial<DailyStreak> = {
+          ...dailyStreak,
+          currentStreak: dailyStreak.currentStreak + 1,
+          lastSubmissionDate: new Date().toISOString().split('T')[0],
+          totalSubmissions: dailyStreak.totalSubmissions + 1,
+          canSubmitToday: false
+        };
+        await updateDailyStreak(currentUser.uid, newStreak);
+        setDailyStreak(newStreak as DailyStreak);
+      }
+
+      setShowSubmissionForm(false);
+      setRegisterNumbers(['', '', '', '', '']);
+      setFileURL('');
+
+      // Refresh data
+      fetchData();
+    } catch (error) {
+      console.error('Failed to submit:', error);
     }
   };
 
-  const handleSubmit = () => {
-    console.log('Register Numbers:', registerNumbers);
-    console.log('Uploaded File:', uploadedFile);
-    setShowSubmissionForm(false);
-    setRegisterNumbers(['', '', '', '', '']);
-    setUploadedFile(null);
-  };
+  if (loading) {
+    return (
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6">
+        <div className="lg:col-span-8">
+          <div className="space-y-4">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="bg-white/50 backdrop-blur-xl border border-white/60 rounded-2xl shadow-lg p-6 animate-pulse">
+                <div className="h-32 bg-gray-300/50 rounded-xl"></div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const todayTask = tasks[0]; // Today's task is the first one
 
@@ -190,14 +175,14 @@ export function DailyTaskPage() {
             {!showSubmissionForm ? (
               <button
                 onClick={() => setShowSubmissionForm(true)}
-                disabled={!dailyStreak.canSubmitToday}
+                disabled={!dailyStreak || !dailyStreak.canSubmitToday}
                 className={`w-full py-3 rounded-xl font-semibold text-sm transition-all duration-300 shadow-lg ${
-                  dailyStreak.canSubmitToday
+                  dailyStreak && dailyStreak.canSubmitToday
                     ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:shadow-2xl hover:-translate-y-1'
                     : 'bg-gray-300 text-gray-500 cursor-not-allowed'
                 }`}
               >
-                {dailyStreak.canSubmitToday ? 'Submit Solution' : 'Already Submitted Today'}
+                {dailyStreak && dailyStreak.canSubmitToday ? 'Submit Solution' : 'Already Submitted Today'}
               </button>
             ) : (
               <div className="space-y-4 bg-gradient-to-br from-white/80 to-blue-50/80 backdrop-blur-md p-4 rounded-xl border border-white/60">
@@ -220,34 +205,25 @@ export function DailyTaskPage() {
                   </div>
                 </div>
 
-                {/* File Upload */}
+                {/* File URL */}
                 <div>
-                  <label className="block text-xs text-gray-600 mb-2 font-semibold">Upload Solution (PDF)</label>
-                  <div className="relative">
-                    <input
-                      type="file"
-                      accept=".pdf"
-                      onChange={handleFileUpload}
-                      className="hidden"
-                      id="file-upload"
-                    />
-                    <label
-                      htmlFor="file-upload"
-                      className="flex items-center justify-center gap-2 w-full px-4 py-3 bg-white/80 backdrop-blur-md border-2 border-dashed border-blue-300 rounded-lg text-sm text-gray-700 cursor-pointer hover:bg-blue-50/60 transition-all duration-300 hover:scale-105"
-                    >
-                      <Upload className="w-5 h-5 text-blue-600" />
-                      <span>{uploadedFile ? uploadedFile.name : 'Click to upload PDF'}</span>
-                    </label>
-                  </div>
+                  <label className="block text-xs text-gray-600 mb-2 font-semibold">Solution File URL</label>
+                  <input
+                    type="text"
+                    placeholder="Enter file URL (e.g., Google Drive link)"
+                    value={fileURL}
+                    onChange={(e) => setFileURL(e.target.value)}
+                    className="w-full px-3 py-2 bg-white/80 backdrop-blur-md border border-white/60 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-400 transition-all"
+                  />
                 </div>
 
                 {/* Action Buttons */}
                 <div className="flex gap-2">
                   <button
                     onClick={handleSubmit}
-                    disabled={!uploadedFile || registerNumbers.some(num => !num.trim())}
+                    disabled={!fileURL.trim() || registerNumbers.some(num => !num.trim())}
                     className={`flex-1 py-2.5 rounded-xl font-semibold text-sm transition-all duration-300 ${
-                      uploadedFile && !registerNumbers.some(num => !num.trim())
+                      fileURL.trim() && !registerNumbers.some(num => !num.trim())
                         ? 'bg-gradient-to-r from-green-600 to-green-700 text-white hover:shadow-lg hover:scale-105'
                         : 'bg-gray-300 text-gray-500 cursor-not-allowed'
                     }`}
@@ -258,7 +234,7 @@ export function DailyTaskPage() {
                     onClick={() => {
                       setShowSubmissionForm(false);
                       setRegisterNumbers(['', '', '', '', '']);
-                      setUploadedFile(null);
+                      setFileURL('');
                     }}
                     className="flex-1 py-2.5 bg-gray-200 text-gray-700 rounded-xl font-semibold text-sm hover:bg-gray-300 transition-all duration-300"
                   >
@@ -348,29 +324,33 @@ export function DailyTaskPage() {
             <Flame className="w-6 h-6 text-yellow-300 animate-pulse" />
           </div>
           
-          <div className="flex items-center justify-center mb-4">
-            <div className="text-center">
-              <div className="text-5xl sm:text-6xl font-bold text-white mb-1">{dailyStreak.currentStreak}</div>
-              <p className="text-xs sm:text-sm text-orange-100">Day Streak 🔥</p>
-            </div>
-          </div>
+          {dailyStreak && (
+            <>
+              <div className="flex items-center justify-center mb-4">
+                <div className="text-center">
+                  <div className="text-5xl sm:text-6xl font-bold text-white mb-1">{dailyStreak.currentStreak}</div>
+                  <p className="text-xs sm:text-sm text-orange-100">Day Streak 🔥</p>
+                </div>
+              </div>
 
-          <div className="bg-white/20 backdrop-blur-md rounded-xl p-3 mb-3 space-y-2">
-            <div className="flex items-center justify-between text-xs sm:text-sm">
-              <span className="text-orange-100">Longest Streak</span>
-              <span className="font-semibold">{dailyStreak.longestStreak} days</span>
-            </div>
-            <div className="flex items-center justify-between text-xs sm:text-sm">
-              <span className="text-orange-100">Total Submissions</span>
-              <span className="font-semibold">{dailyStreak.totalSubmissions}</span>
-            </div>
-            <div className="flex items-center justify-between text-xs sm:text-sm">
-              <span className="text-orange-100">Last Submission</span>
-              <span className="font-semibold">{new Date(dailyStreak.lastSubmissionDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-            </div>
-          </div>
+              <div className="bg-white/20 backdrop-blur-md rounded-xl p-3 mb-3 space-y-2">
+                <div className="flex items-center justify-between text-xs sm:text-sm">
+                  <span className="text-orange-100">Longest Streak</span>
+                  <span className="font-semibold">{dailyStreak.longestStreak} days</span>
+                </div>
+                <div className="flex items-center justify-between text-xs sm:text-sm">
+                  <span className="text-orange-100">Total Submissions</span>
+                  <span className="font-semibold">{dailyStreak.totalSubmissions}</span>
+                </div>
+                <div className="flex items-center justify-between text-xs sm:text-sm">
+                  <span className="text-orange-100">Last Submission</span>
+                  <span className="font-semibold">{new Date(dailyStreak.lastSubmissionDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                </div>
+              </div>
+            </>
+          )}
 
-          {dailyStreak.canSubmitToday ? (
+          {dailyStreak && dailyStreak.canSubmitToday ? (
             <div className="bg-green-500/80 backdrop-blur-md rounded-xl p-2.5 text-center">
               <p className="text-xs font-semibold">✅ Submit today to continue!</p>
             </div>
@@ -388,19 +368,23 @@ export function DailyTaskPage() {
           <div className="space-y-2.5">
             <div className="flex items-center justify-between p-2 bg-gradient-to-r from-gray-50/80 to-blue-50/80 backdrop-blur-md rounded-xl border border-white/60 hover:scale-105 transition-transform duration-300 cursor-pointer">
               <span className="text-xs sm:text-sm text-gray-700 font-medium">Tasks Completed</span>
-              <span className="text-base sm:text-lg font-semibold text-gray-900">45</span>
+              <span className="text-base sm:text-lg font-semibold text-gray-900">{mySubmissions.length}</span>
             </div>
             <div className="flex items-center justify-between p-2 bg-gradient-to-r from-green-50/80 to-emerald-50/80 backdrop-blur-md rounded-xl border border-white/60 hover:scale-105 transition-transform duration-300 cursor-pointer">
               <span className="text-xs sm:text-sm text-green-700 font-medium">Approved</span>
-              <span className="text-base sm:text-lg font-semibold text-green-600">42</span>
+              <span className="text-base sm:text-lg font-semibold text-green-600">{mySubmissions.filter(s => s.status === 'approved').length}</span>
             </div>
             <div className="flex items-center justify-between p-2 bg-gradient-to-r from-amber-50/80 to-orange-50/80 backdrop-blur-md rounded-xl border border-white/60 hover:scale-105 transition-transform duration-300 cursor-pointer">
               <span className="text-xs sm:text-sm text-amber-700 font-medium">Under Review</span>
-              <span className="text-base sm:text-lg font-semibold text-amber-600">2</span>
+              <span className="text-base sm:text-lg font-semibold text-amber-600">{mySubmissions.filter(s => s.status === 'pending').length}</span>
             </div>
             <div className="flex items-center justify-between p-2 bg-gradient-to-r from-blue-50/80 to-indigo-50/80 backdrop-blur-md rounded-xl border border-white/60 hover:scale-105 transition-transform duration-300 cursor-pointer">
               <span className="text-xs sm:text-sm text-blue-700 font-medium">Avg Score</span>
-              <span className="text-base sm:text-lg font-semibold text-blue-600">92%</span>
+              <span className="text-base sm:text-lg font-semibold text-blue-600">
+                {mySubmissions.filter(s => s.score).length > 0
+                  ? Math.round(mySubmissions.filter(s => s.score).reduce((sum, s) => sum + (s.score || 0), 0) / mySubmissions.filter(s => s.score).length)
+                  : 0}%
+              </span>
             </div>
           </div>
         </div>

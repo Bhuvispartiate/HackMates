@@ -1,162 +1,55 @@
 import { Calendar, MapPin, Users, ExternalLink, Clock, IndianRupee } from 'lucide-react';
-import { useState } from 'react';
-
-interface Event {
-  id: string;
-  name: string;
-  organizingBody: string;
-  mode: 'Online' | 'Offline' | 'Hybrid';
-  date: string;
-  eligibility: string;
-  status: 'upcoming' | 'registration-open' | 'ongoing' | 'completed';
-  category: 'inter-college' | 'external';
-  description: string;
-  registrationDeadline?: string;
-  prizes?: string;
-  highlighted?: boolean;
-  registrationFee: number | 'FREE';
-}
-
-const events: Event[] = [
-  {
-    id: '1',
-    name: 'HackIndia 2025',
-    organizingBody: 'Indian Institute of Technology, Delhi',
-    mode: 'Hybrid',
-    date: 'January 20-21, 2025',
-    eligibility: 'All undergraduate and postgraduate students',
-    status: 'registration-open',
-    category: 'external',
-    description: 'National-level hackathon focusing on sustainable technology solutions and social impact.',
-    registrationDeadline: 'January 10, 2025',
-    prizes: 'Total Prize Pool: ₹5,00,000',
-    highlighted: true,
-    registrationFee: 499,
-  },
-  {
-    id: '2',
-    name: 'Inter-College Tech Symposium',
-    organizingBody: 'Tech Club Consortium',
-    mode: 'Offline',
-    date: 'January 15, 2025',
-    eligibility: 'Students from affiliated colleges',
-    status: 'registration-open',
-    category: 'inter-college',
-    description: 'Multi-event technical symposium including coding competitions, robotics challenges, and technical paper presentations.',
-    registrationDeadline: 'January 8, 2025',
-    highlighted: true,
-    registrationFee: 'FREE',
-  },
-  {
-    id: '3',
-    name: 'Google Cloud Innovators Challenge',
-    organizingBody: 'Google Cloud',
-    mode: 'Online',
-    date: 'February 1-28, 2025',
-    eligibility: 'Open to all students worldwide',
-    status: 'upcoming',
-    category: 'external',
-    description: 'Build innovative solutions using Google Cloud Platform. Mentorship and credits provided.',
-    registrationDeadline: 'January 25, 2025',
-    prizes: 'GCP Credits + Internship Opportunities',
-    registrationFee: 'FREE',
-  },
-  {
-    id: '4',
-    name: 'Regional Robotics Championship',
-    organizingBody: 'State Technical University',
-    mode: 'Offline',
-    date: 'January 28-29, 2025',
-    eligibility: 'Engineering students from state universities',
-    status: 'registration-open',
-    category: 'inter-college',
-    description: 'Competitive robotics event featuring autonomous navigation, line following, and combat robotics.',
-    registrationDeadline: 'January 18, 2025',
-    prizes: 'Winner: ₹1,00,000 | Runner-up: ₹50,000',
-    registrationFee: 299,
-  },
-  {
-    id: '5',
-    name: 'Smart India Hackathon 2025',
-    organizingBody: 'Ministry of Education, Govt. of India',
-    mode: 'Hybrid',
-    date: 'March 5-6, 2025',
-    eligibility: 'Teams of 6 students from recognized institutions',
-    status: 'upcoming',
-    category: 'external',
-    description: 'Nationwide hackathon to solve pressing problems across various government sectors.',
-    prizes: 'Winner: ₹1,00,000 per team',
-    highlighted: true,
-    registrationFee: 'FREE',
-  },
-  {
-    id: '6',
-    name: 'Data Science Workshop & Competition',
-    organizingBody: 'College Data Science Club',
-    mode: 'Offline',
-    date: 'December 27, 2024',
-    eligibility: 'All college students',
-    status: 'ongoing',
-    category: 'inter-college',
-    description: 'Hands-on workshop followed by a competitive data analysis challenge using real-world datasets.',
-    registrationFee: 'FREE',
-  },
-  {
-    id: '7',
-    name: 'CodeChef Campus Chapter Challenge',
-    organizingBody: 'CodeChef',
-    mode: 'Online',
-    date: 'February 10, 2025',
-    eligibility: 'All students',
-    status: 'registration-open',
-    category: 'external',
-    description: 'Competitive programming contest with algorithmic problem solving challenges.',
-    registrationDeadline: 'February 5, 2025',
-    prizes: 'Cash Prizes + CodeChef Goodies',
-    registrationFee: 199,
-  },
-  {
-    id: '8',
-    name: 'Campus Innovation Summit',
-    organizingBody: 'Engineering Students Association',
-    mode: 'Offline',
-    date: 'January 25, 2025',
-    eligibility: 'College students only',
-    status: 'registration-open',
-    category: 'inter-college',
-    description: 'Showcase innovative projects and compete for best innovation awards.',
-    registrationDeadline: 'January 20, 2025',
-    prizes: 'Winner: ₹25,000',
-    registrationFee: 'FREE',
-  },
-];
-
-const statusConfig = {
-  'upcoming': { text: 'Upcoming', color: 'bg-gradient-to-r from-gray-500 to-gray-600' },
-  'registration-open': { text: 'Registration Open', color: 'bg-gradient-to-r from-green-500 to-green-600' },
-  'ongoing': { text: 'Ongoing', color: 'bg-gradient-to-r from-blue-500 to-blue-600' },
-  'completed': { text: 'Completed', color: 'bg-gradient-to-r from-gray-400 to-gray-500' },
-};
+import { useState, useEffect } from 'react';
+import { getEvents, Event } from '../services/eventsService';
 
 export function EventsPage() {
-  const [activeTab, setActiveTab] = useState<'inter-college' | 'external'>('inter-college');
+  const [events, setEvents] = useState<Event[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<any>('inter-college');
   const [filters, setFilters] = useState({
     freeOnly: false,
     online: true,
     offline: true,
   });
 
+  useEffect(() => {
+    fetchEvents();
+  }, []);
+
+  const fetchEvents = async () => {
+    try {
+      setLoading(true);
+      const data = await getEvents();
+      // Sort to show highlighted events first
+      const sorted = data.sort((a, b) => {
+        if (a.highlighted && !b.highlighted) return -1;
+        if (!a.highlighted && b.highlighted) return 1;
+        return 0;
+      });
+      setEvents(sorted);
+    } catch (error) {
+      console.error('Failed to fetch events:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const toggleFilter = (filterKey: keyof typeof filters) => {
     setFilters(prev => ({ ...prev, [filterKey]: !prev[filterKey] }));
   };
+
+  const statusConfig: Record<string, { text: string; color: string }> = {
+    'upcoming': { text: 'Upcoming', color: 'bg-gradient-to-r from-gray-500 to-gray-600' },
+    'ongoing': { text: 'Ongoing', color: 'bg-gradient-to-r from-blue-500 to-blue-600' },
+    'completed': { text: 'Completed', color: 'bg-gradient-to-r from-gray-400 to-gray-500' },
+    'cancelled': { text: 'Cancelled', color: 'bg-gradient-to-r from-red-400 to-red-500' },
+  };
   
   const filteredEvents = events
-    .filter((e) => e.category === activeTab)
-    .filter((e) => e.status !== 'ongoing') // Hide ongoing events
     .filter((e) => {
       // Free events filter
       if (filters.freeOnly) {
-        return e.registrationFee === 'FREE';
+        return !e.registrationFee || e.registrationFee === 0;
       }
       return true;
     })
@@ -170,6 +63,22 @@ export function EventsPage() {
       
       return false;
     });
+
+  if (loading) {
+    return (
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6">
+        <div className="lg:col-span-8">
+          <div className="space-y-4">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="bg-white/50 backdrop-blur-xl border border-white/60 rounded-2xl shadow-lg p-6 animate-pulse">
+                <div className="h-24 bg-gray-300/50 rounded-xl"></div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const EventCard = ({ event }: { event: Event }) => (
     <div
@@ -185,10 +94,10 @@ export function EventsPage() {
           <p className="text-xs sm:text-sm text-gray-600 mt-1 line-clamp-1">{event.organizingBody}</p>
         </div>
         <div className="flex flex-col gap-1.5 items-end flex-shrink-0">
-          <span className={`${statusConfig[event.status].color} text-white px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap shadow-sm`}>
-            {statusConfig[event.status].text}
+          <span className={`${statusConfig[event.status]?.color || 'bg-gray-500'} text-white px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap shadow-sm`}>
+            {statusConfig[event.status]?.text || event.status}
           </span>
-          {event.registrationFee === 'FREE' ? (
+          {(!event.registrationFee || event.registrationFee === 0) ? (
             <span className="bg-gradient-to-r from-emerald-500 to-emerald-600 text-white px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap shadow-sm flex items-center gap-1">
               FREE
             </span>
@@ -231,7 +140,7 @@ export function EventsPage() {
       )}
 
       <div className="flex gap-2">
-        {event.status === 'registration-open' && (
+        {event.status === 'upcoming' && (
           <button className="flex-1 bg-gradient-to-r from-blue-600 to-blue-700 text-white px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl font-semibold hover:shadow-2xl transition-all duration-300 text-xs sm:text-sm hover:-translate-y-1">
             Register Now
           </button>
@@ -356,12 +265,6 @@ export function EventsPage() {
               <span className="text-xs sm:text-sm text-gray-700 font-medium">Total Events</span>
               <span className="text-lg sm:text-xl font-semibold text-gray-900">{events.length}</span>
             </div>
-            <div className="flex items-center justify-between p-2 bg-gradient-to-r from-green-50/80 to-emerald-50/80 backdrop-blur-md rounded-xl border border-white/60 hover:scale-105 transition-transform duration-300 cursor-pointer">
-              <span className="text-xs sm:text-sm text-green-700 font-medium">Registration Open</span>
-              <span className="text-lg sm:text-xl font-semibold text-green-600">
-                {events.filter(e => e.status === 'registration-open').length}
-              </span>
-            </div>
             <div className="flex items-center justify-between p-2 bg-gradient-to-r from-blue-50/80 to-indigo-50/80 backdrop-blur-md rounded-xl border border-white/60 hover:scale-105 transition-transform duration-300 cursor-pointer">
               <span className="text-xs sm:text-sm text-blue-700 font-medium">Upcoming</span>
               <span className="text-lg sm:text-xl font-semibold text-blue-600">
@@ -371,7 +274,7 @@ export function EventsPage() {
             <div className="flex items-center justify-between p-2 bg-gradient-to-r from-emerald-50/80 to-green-50/80 backdrop-blur-md rounded-xl border border-white/60 hover:scale-105 transition-transform duration-300 cursor-pointer">
               <span className="text-xs sm:text-sm text-emerald-700 font-medium">Free Events</span>
               <span className="text-lg sm:text-xl font-semibold text-emerald-600">
-                {events.filter(e => e.registrationFee === 'FREE').length}
+                {events.filter(e => !e.registrationFee || e.registrationFee === 0).length}
               </span>
             </div>
           </div>

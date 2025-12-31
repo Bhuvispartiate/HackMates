@@ -1,81 +1,83 @@
 import { Pin, ThumbsUp, Share2, Heart } from 'lucide-react';
 import { Badge } from './Badge';
-import { useState } from 'react';
-
-interface Announcement {
-  id: string;
-  clubLogo: string;
-  clubName: string;
-  authorName: string;
-  authorRole: 'lead' | 'organizer';
-  timestamp: string;
-  content: string;
-  badge?: 'important' | 'event' | 'result';
-  badgeText?: string;
-  isPinned?: boolean;
-  reactions: {
-    acknowledged: number;
-    interested: number;
-  };
-}
-
-const announcements: Announcement[] = [
-  {
-    id: '1',
-    clubLogo: 'TC',
-    clubName: 'Tech Club',
-    authorName: 'Rajesh Kumar',
-    authorRole: 'lead',
-    timestamp: '2 hours ago',
-    content: 'Registration for the Annual Tech Summit 2025 is now open. This year we are focusing on AI/ML, Web3, and Cloud Computing. All club members are encouraged to participate. Last date for registration: January 15, 2025.',
-    badge: 'important',
-    badgeText: 'Important',
-    isPinned: true,
-    reactions: { acknowledged: 127, interested: 84 },
-  },
-  {
-    id: '2',
-    clubLogo: 'HC',
-    clubName: 'Hackathon Committee',
-    authorName: 'Priya Sharma',
-    authorRole: 'organizer',
-    timestamp: '5 hours ago',
-    content: 'Results for HackInnovate 2024 have been declared. Congratulations to all participants and winners. Certificates will be distributed on December 28, 2025 at the main auditorium. Winner details have been posted on the Projects page.',
-    badge: 'result',
-    badgeText: 'Results Declared',
-    reactions: { acknowledged: 256, interested: 43 },
-  },
-  {
-    id: '3',
-    clubLogo: 'RC',
-    clubName: 'Robotics Club',
-    authorName: 'Amit Patel',
-    authorRole: 'lead',
-    timestamp: '1 day ago',
-    content: 'Workshop on IoT and Embedded Systems scheduled for January 10, 2025. Topics include Arduino, Raspberry Pi, and sensor integration. Limited seats available. Register through the club portal.',
-    badge: 'event',
-    badgeText: 'Event Update',
-    reactions: { acknowledged: 89, interested: 156 },
-  },
-  {
-    id: '4',
-    clubLogo: 'DC',
-    clubName: 'Data Science Club',
-    authorName: 'Sneha Reddy',
-    authorRole: 'organizer',
-    timestamp: '2 days ago',
-    content: 'The Data Analytics Challenge submissions are under review. Results will be announced by December 30, 2025. All participants will receive participation certificates. Top 10 projects will be featured in our annual showcase.',
-    reactions: { acknowledged: 103, interested: 28 },
-  },
-];
+import { useState, useEffect } from 'react';
+import { getAnnouncements, updateReactions, Announcement } from '../services/announcementsService';
 
 export function AnnouncementPage() {
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetchAnnouncements();
+  }, []);
+
+  const fetchAnnouncements = async () => {
+    try {
+      setLoading(true);
+      const data = await getAnnouncements();
+      // Sort to show pinned announcements first
+      const sorted = data.sort((a, b) => {
+        if (a.isPinned && !b.isPinned) return -1;
+        if (!a.isPinned && b.isPinned) return 1;
+        return 0;
+      });
+      setAnnouncements(sorted);
+    } catch (error) {
+      console.error('Failed to fetch announcements:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleReaction = async (announcementId: string, type: 'acknowledged' | 'interested') => {
+    const announcement = announcements.find(a => a.id === announcementId);
+    if (!announcement) return;
+
+    const newReactions = {
+      ...announcement.reactions,
+      [type]: announcement.reactions[type] + 1
+    };
+
+    try {
+      await updateReactions(announcementId, newReactions);
+      setAnnouncements(prev =>
+        prev.map(a =>
+          a.id === announcementId
+            ? { ...a, reactions: newReactions }
+            : a
+        )
+      );
+    } catch (error) {
+      console.error('Failed to update reaction:', error);
+    }
+  };
+  if (loading) {
+    return (
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6">
+        <div className="lg:col-span-8">
+          <div className="space-y-3 sm:space-y-4">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="bg-white/50 backdrop-blur-xl border border-white/60 rounded-2xl shadow-lg p-6 animate-pulse">
+                <div className="h-20 bg-gray-300/50 rounded-xl"></div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6">
       {/* Main Feed */}
       <div className="lg:col-span-8">
         <div className="space-y-3 sm:space-y-4">
-          {announcements.map((announcement) => (
+          {announcements.length === 0 ? (
+            <div className="bg-white/50 backdrop-blur-xl border border-white/60 rounded-2xl shadow-lg p-8 text-center">
+              <p className="text-gray-600">No announcements yet.</p>
+            </div>
+          ) : (
+            announcements.map((announcement) => (
             <div key={announcement.id} className="bg-white/50 backdrop-blur-xl border border-white/60 rounded-2xl shadow-lg hover:shadow-2xl transition-all duration-300 hover:scale-[1.01] overflow-hidden">
               {/* Header */}
               <div className="p-3 sm:p-4 border-b border-white/50 bg-gradient-to-r from-white/30 to-transparent">
@@ -134,7 +136,10 @@ export function AnnouncementPage() {
 
               {/* Action Buttons */}
               <div className="px-2 sm:px-4 py-2 flex items-center justify-around bg-white/40 backdrop-blur-md border-t border-white/50">
-                <button className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 text-gray-600 hover:bg-white/60 backdrop-blur-md rounded-xl transition-all duration-300 hover:scale-105 hover:text-blue-600">
+                <button
+                  onClick={() => handleReaction(announcement.id, 'acknowledged')}
+                  className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 text-gray-600 hover:bg-white/60 backdrop-blur-md rounded-xl transition-all duration-300 hover:scale-105 hover:text-blue-600"
+                >
                   <ThumbsUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   <span className="text-xs sm:text-sm hidden xs:inline">Acknowledge</span>
                 </button>
@@ -144,7 +149,8 @@ export function AnnouncementPage() {
                 </button>
               </div>
             </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
 

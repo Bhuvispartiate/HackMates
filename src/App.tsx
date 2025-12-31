@@ -5,15 +5,33 @@ import { EventsPage } from './components/EventsPage';
 import { ProfilePage } from './components/ProfilePage';
 import { LoginPage } from './components/LoginPage';
 import { DailyTaskPage } from './components/DailyTaskPage';
+import { AdminTasksPage } from './components/admin/AdminTasksPage';
+import { AdminProjectsPage } from './components/admin/AdminProjectsPage';
+import { AdminAnnouncementsPage } from './components/admin/AdminAnnouncementsPage';
+import { AdminEventsPage } from './components/admin/AdminEventsPage';
+import { AdminODRequestsPage } from './components/admin/AdminODRequestsPage';
+import { ProtectedRoute } from './components/ProtectedRoute';
+import { AccessDenied } from './components/AccessDenied';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { signOut } from 'firebase/auth';
+import { auth } from './services/firebase';
 
-import { Bell, Search, Menu, X, Home, Briefcase, Calendar as CalendarIcon, User, FileText, Settings } from 'lucide-react';
+import { Bell, Search, Menu, X, Home, Briefcase, Calendar as CalendarIcon, User, FileText, Settings, Shield, LogOut } from 'lucide-react';
 import { useState } from 'react';
 
-export default function App() {
+function AppContent() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { currentUser, isAdmin } = useAuth();
+
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
+    } catch (error) {
+      console.error('Failed to logout:', error);
+    }
+  };
 
   return (
-    <Router>
       <div className="min-h-screen bg-gradient-to-br from-blue-50/50 via-indigo-50/30 to-purple-50/50 relative">
         {/* Animated background orbs */}
         <div className="fixed inset-0 overflow-hidden pointer-events-none">
@@ -92,7 +110,19 @@ export default function App() {
                   >
                     Profile
                   </NavLink>
-
+                  {isAdmin && (
+                    <NavLink
+                      to="/admin/tasks"
+                      className={({ isActive }) =>
+                        `px-4 py-2 text-sm font-medium rounded-xl transition-all duration-300 ${isActive
+                          ? 'text-purple-700 bg-purple-100/80 backdrop-blur-md shadow-md'
+                          : 'text-gray-600 hover:text-gray-900 hover:bg-white/60 backdrop-blur-md'
+                        }`
+                      }
+                    >
+                      Admin
+                    </NavLink>
+                  )}
                 </div>
               </div>
 
@@ -105,9 +135,20 @@ export default function App() {
                   <Bell className="w-5 h-5" />
                   <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white animate-pulse"></span>
                 </button>
-                <div className="w-8 h-8 sm:w-9 sm:h-9 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-md flex items-center justify-center cursor-pointer hover:shadow-lg hover:scale-110 transition-all duration-300">
-                  <span className="text-white text-sm font-medium">AK</span>
-                </div>
+                {currentUser && (
+                  <>
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-md flex items-center justify-center cursor-pointer hover:shadow-lg hover:scale-110 transition-all duration-300">
+                      <span className="text-white text-sm font-medium">{currentUser.email?.substring(0, 2).toUpperCase()}</span>
+                    </div>
+                    <button
+                      onClick={handleLogout}
+                      className="hidden sm:flex p-2 text-gray-600 hover:bg-red-50 hover:text-red-600 backdrop-blur-md rounded-xl transition-all duration-300 hover:scale-110"
+                      title="Logout"
+                    >
+                      <LogOut className="w-5 h-5" />
+                    </button>
+                  </>
+                )}
                 <button
                   className="lg:hidden p-2 text-gray-600 hover:bg-white/60 backdrop-blur-md rounded-xl transition-all duration-300"
                   onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -187,7 +228,33 @@ export default function App() {
                   <User className="w-5 h-5" />
                   Profile
                 </NavLink>
-
+                {isAdmin && (
+                  <NavLink
+                    to="/admin/tasks"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-all duration-300 ${isActive
+                        ? 'text-purple-700 bg-purple-100/80 backdrop-blur-md shadow-md'
+                        : 'text-gray-700 hover:bg-white/60 backdrop-blur-md'
+                      }`
+                    }
+                  >
+                    <Shield className="w-5 h-5" />
+                    Admin
+                  </NavLink>
+                )}
+                {currentUser && (
+                  <button
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      handleLogout();
+                    }}
+                    className="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-all duration-300 text-red-600 hover:bg-red-50 backdrop-blur-md"
+                  >
+                    <LogOut className="w-5 h-5" />
+                    Logout
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -196,13 +263,20 @@ export default function App() {
         {/* Main Content */}
         <main className="max-w-7xl mx-auto px-3 sm:px-4 py-4 sm:py-6 relative z-10 pb-36 lg:pb-24">
           <Routes>
-            <Route path="/" element={<AnnouncementPage />} />
-            <Route path="/projects" element={<ProjectsPage />} />
-            <Route path="/daily-task" element={<DailyTaskPage />} />
-            <Route path="/events" element={<EventsPage />} />
-            <Route path="/profile" element={<ProfilePage />} />
-
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/access-denied" element={<AccessDenied />} />
+
+            <Route path="/" element={<ProtectedRoute><AnnouncementPage /></ProtectedRoute>} />
+            <Route path="/projects" element={<ProtectedRoute><ProjectsPage /></ProtectedRoute>} />
+            <Route path="/daily-task" element={<ProtectedRoute><DailyTaskPage /></ProtectedRoute>} />
+            <Route path="/events" element={<ProtectedRoute><EventsPage /></ProtectedRoute>} />
+            <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+
+            <Route path="/admin/tasks" element={<ProtectedRoute requireAdmin><AdminTasksPage /></ProtectedRoute>} />
+            <Route path="/admin/projects" element={<ProtectedRoute requireAdmin><AdminProjectsPage /></ProtectedRoute>} />
+            <Route path="/admin/announcements" element={<ProtectedRoute requireAdmin><AdminAnnouncementsPage /></ProtectedRoute>} />
+            <Route path="/admin/events" element={<ProtectedRoute requireAdmin><AdminEventsPage /></ProtectedRoute>} />
+            <Route path="/admin/od-requests" element={<ProtectedRoute requireAdmin><AdminODRequestsPage /></ProtectedRoute>} />
           </Routes>
         </main>
 
@@ -313,6 +387,15 @@ export default function App() {
           </div>
         </nav>
       </div>
+  );
+}
+
+export default function App() {
+  return (
+    <Router>
+      <AuthProvider>
+        <AppContent />
+      </AuthProvider>
     </Router>
   );
 }

@@ -1,137 +1,61 @@
 import { Users, ExternalLink, Github, MessageSquare, Heart, Send, ChevronDown, ChevronUp, Flame, Calendar, AlertCircle } from 'lucide-react';
 import { Badge } from './Badge';
-import { useState } from 'react';
-
-interface Comment {
-  id: string;
-  authorName: string;
-  timestamp: string;
-  content: string;
-  likes: number;
-}
-
-interface Project {
-  id: string;
-  title: string;
-  teamName: string;
-  members: string[];
-  summary: string;
-  techStack: string[];
-  badges: Array<{ text: string; variant: 'winner' | 'finalist' | 'open-source' | 'in-progress' }>;
-  problemStatement: string;
-  links?: {
-    demo?: string;
-    github?: string;
-  };
-  likes: number;
-  comments: Comment[];
-}
-
-interface UserStreak {
-  currentStreak: number;
-  lastPostDate: string; // Format: 'YYYY-MM-DD'
-  canPostThisWeek: boolean;
-  nextPostDate: string;
-}
-
-const projects: Project[] = [
-  {
-    id: '1',
-    title: 'Smart Campus Navigation System',
-    teamName: 'TechNavigators',
-    members: ['Arjun Mehta', 'Kavya Iyer', 'Rohan Das', 'Sneha Gupta'],
-    summary: 'An AI-powered indoor navigation system for college campus using AR and real-time pathfinding algorithms. Reduces navigation time by 40% and integrates with campus event schedules.',
-    techStack: ['React Native', 'Python', 'TensorFlow', 'Firebase', 'ARCore', 'Node.js'],
-    badges: [{ text: 'Hackathon Winner', variant: 'winner' }],
-    problemStatement: 'New students and visitors struggle with campus navigation, especially during events and peak hours.',
-    links: {
-      demo: 'https://demo.smartcampus.tech',
-      github: 'https://github.com/technavigators/campus-nav',
-    },
-    likes: 142,
-    comments: [
-      {
-        id: 'c1',
-        authorName: 'Priya Sharma',
-        timestamp: '2 hours ago',
-        content: 'This is brilliant! Can we integrate this with the college mobile app?',
-        likes: 12,
-      },
-      {
-        id: 'c2',
-        authorName: 'Amit Kumar',
-        timestamp: '1 hour ago',
-        content: 'Great work team! The AR features are really impressive.',
-        likes: 8,
-      },
-    ],
-  },
-  {
-    id: '2',
-    title: 'EcoTrack - Carbon Footprint Analyzer',
-    teamName: 'GreenCoders',
-    members: ['Priya Nair', 'Aditya Singh', 'Meera Krishnan'],
-    summary: 'A comprehensive platform for tracking and reducing individual carbon footprints through daily activity monitoring and sustainable alternatives suggestion using machine learning.',
-    techStack: ['React', 'FastAPI', 'PostgreSQL', 'Docker', 'Scikit-learn', 'AWS'],
-    badges: [
-      { text: 'Finalist', variant: 'finalist' },
-      { text: 'Open Source', variant: 'open-source' },
-    ],
-    problemStatement: 'Lack of accessible tools for individuals to measure and reduce their environmental impact effectively.',
-    links: {
-      github: 'https://github.com/greencoders/ecotrack',
-    },
-    likes: 98,
-    comments: [],
-  },
-  {
-    id: '3',
-    title: 'HealthChain - Blockchain Medical Records',
-    teamName: 'MedTech Innovators',
-    members: ['Rahul Verma', 'Ananya Patel', 'Karthik Reddy', 'Divya Sharma', 'Vikram Joshi'],
-    summary: 'A decentralized healthcare platform using blockchain for secure medical record management with patient-controlled access and HIPAA compliance.',
-    techStack: ['Solidity', 'Ethereum', 'React', 'IPFS', 'Web3.js', 'Express'],
-    badges: [{ text: 'In Progress', variant: 'in-progress' }],
-    problemStatement: 'Medical records are fragmented across providers, leading to inefficiencies and privacy concerns.',
-    links: {
-      demo: 'https://healthchain-demo.vercel.app',
-    },
-    likes: 76,
-    comments: [
-      {
-        id: 'c3',
-        authorName: 'Sneha Reddy',
-        timestamp: '3 days ago',
-        content: 'Privacy-first approach is really needed in healthcare. Looking forward to the final version!',
-        likes: 15,
-      },
-    ],
-  },
-  {
-    id: '4',
-    title: 'AutoGrade - AI Assignment Evaluator',
-    teamName: 'EduTech Squad',
-    members: ['Sanjay Kumar', 'Ritu Malhotra', 'Harsh Agarwal'],
-    summary: 'An intelligent assignment grading system using NLP and computer vision to evaluate code, essays, and diagrams with detailed feedback generation.',
-    techStack: ['Python', 'OpenAI GPT-4', 'PyTorch', 'MongoDB', 'React', 'Redis'],
-    badges: [{ text: 'Finalist', variant: 'finalist' }],
-    problemStatement: 'Manual grading is time-consuming for educators and delays student feedback, affecting learning outcomes.',
-    likes: 64,
-    comments: [],
-  },
-];
+import { useState, useEffect } from 'react';
+import { getProjects, likeProject, addComment, Project, Comment } from '../services/projectsService';
+import { useAuth } from '../contexts/AuthContext';
+import { getUserById, UserStreak } from '../services/usersService';
 
 export function ProjectsPage() {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [loading, setLoading] = useState(true);
+  const { currentUser } = useAuth();
   const [expandedComments, setExpandedComments] = useState<{ [key: string]: boolean }>({});
   const [newComment, setNewComment] = useState<{ [key: string]: string }>({});
-  
-  // Mock user streak data - In real app, this would come from backend
-  const [userStreak] = useState<UserStreak>({
-    currentStreak: 4,
-    lastPostDate: '2024-12-16', // Last Monday
-    canPostThisWeek: false, // Already posted this week
-    nextPostDate: '2024-12-23', // Next Monday
-  });
+  const [userStreak, setUserStreak] = useState<UserStreak | null>(null);
+
+  useEffect(() => {
+    fetchProjects();
+    if (currentUser) {
+      fetchUserStreak();
+    }
+  }, [currentUser]);
+
+  const fetchProjects = async () => {
+    try {
+      setLoading(true);
+      const data = await getProjects();
+      setProjects(data);
+    } catch (error) {
+      console.error('Failed to fetch projects:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchUserStreak = async () => {
+    if (!currentUser) return;
+    try {
+      const user = await getUserById(currentUser.uid);
+      if (user) {
+        setUserStreak(user.userStreak);
+      }
+    } catch (error) {
+      console.error('Failed to fetch user streak:', error);
+    }
+  };
+
+  const handleLike = async (projectId: string) => {
+    try {
+      await likeProject(projectId);
+      setProjects(prev =>
+        prev.map(p =>
+          p.id === projectId ? { ...p, likes: p.likes + 1 } : p
+        )
+      );
+    } catch (error) {
+      console.error('Failed to like project:', error);
+    }
+  };
 
   const toggleComments = (projectId: string) => {
     setExpandedComments(prev => ({
@@ -140,12 +64,47 @@ export function ProjectsPage() {
     }));
   };
 
-  const handleCommentSubmit = (projectId: string) => {
-    if (newComment[projectId]?.trim()) {
-      console.log('Submitting comment:', newComment[projectId]);
+  const handleCommentSubmit = async (projectId: string) => {
+    if (!newComment[projectId]?.trim() || !currentUser) return;
+
+    try {
+      const comment: Comment = {
+        id: Date.now().toString(),
+        authorName: currentUser.email?.split('@')[0] || 'User',
+        timestamp: new Date().toISOString(),
+        content: newComment[projectId],
+        likes: 0
+      };
+
+      await addComment(projectId, comment);
+      setProjects(prev =>
+        prev.map(p =>
+          p.id === projectId
+            ? { ...p, comments: [...p.comments, comment] }
+            : p
+        )
+      );
       setNewComment(prev => ({ ...prev, [projectId]: '' }));
+    } catch (error) {
+      console.error('Failed to submit comment:', error);
     }
   };
+
+  if (loading) {
+    return (
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6">
+        <div className="lg:col-span-8">
+          <div className="space-y-4">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="bg-white/50 backdrop-blur-xl border border-white/60 rounded-2xl shadow-lg p-6 animate-pulse">
+                <div className="h-32 bg-gray-300/50 rounded-xl"></div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6">
@@ -170,8 +129,10 @@ export function ProjectsPage() {
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5 sm:gap-2 justify-end">
-                    {project.badges.map((badge, idx) => (
-                      <Badge key={idx} text={badge.text} variant={badge.variant} />
+                    {project.badges && project.badges.map((badge, idx) => (
+                      <span key={idx} className="px-2 py-0.5 bg-gradient-to-r from-blue-100 to-indigo-100 text-blue-700 rounded-full text-xs font-semibold">
+                        {badge}
+                      </span>
                     ))}
                   </div>
                 </div>
@@ -213,9 +174,9 @@ export function ProjectsPage() {
 
                 {project.links && (
                   <div className="flex flex-wrap gap-3 pt-2">
-                    {project.links.demo && (
+                    {project.links.live && (
                       <a
-                        href={project.links.demo}
+                        href={project.links.live}
                         className="flex items-center gap-1.5 text-xs sm:text-sm text-blue-700 hover:text-blue-900 font-medium hover:scale-105 transition-transform duration-300"
                         target="_blank"
                         rel="noopener noreferrer"
@@ -262,7 +223,10 @@ export function ProjectsPage() {
 
               {/* Action Buttons */}
               <div className="px-2 sm:px-4 py-2 flex items-center justify-around bg-white/40 backdrop-blur-md border-t border-white/50">
-                <button className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 text-gray-600 hover:bg-white/60 backdrop-blur-md rounded-xl transition-all duration-300 hover:scale-105 hover:text-red-600">
+                <button
+                  onClick={() => handleLike(project.id)}
+                  className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 text-gray-600 hover:bg-white/60 backdrop-blur-md rounded-xl transition-all duration-300 hover:scale-105 hover:text-red-600"
+                >
                   <Heart className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   <span className="text-xs sm:text-sm hidden xs:inline">Like</span>
                 </button>
@@ -384,33 +348,37 @@ export function ProjectsPage() {
             <Flame className="w-6 h-6 text-yellow-300 animate-pulse" />
           </div>
           
-          <div className="flex items-center justify-center mb-4">
-            <div className="text-center">
-              <div className="text-5xl sm:text-6xl font-bold text-white mb-1">{userStreak.currentStreak}</div>
-              <p className="text-xs sm:text-sm text-orange-100">Week Streak 🔥</p>
-            </div>
-          </div>
-
-          <div className="bg-white/20 backdrop-blur-md rounded-xl p-3 mb-3 space-y-2">
-            <div className="flex items-start gap-2 text-xs sm:text-sm">
-              <Calendar className="w-4 h-4 flex-shrink-0 mt-0.5" />
-              <div>
-                <p className="text-orange-100">Last Post</p>
-                <p className="font-semibold">{new Date(userStreak.lastPostDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</p>
-              </div>
-            </div>
-            {!userStreak.canPostThisWeek && (
-              <div className="flex items-start gap-2 text-xs sm:text-sm">
-                <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-orange-100">Next Post Available</p>
-                  <p className="font-semibold">{new Date(userStreak.nextPostDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</p>
+          {userStreak && (
+            <>
+              <div className="flex items-center justify-center mb-4">
+                <div className="text-center">
+                  <div className="text-5xl sm:text-6xl font-bold text-white mb-1">{userStreak.currentStreak}</div>
+                  <p className="text-xs sm:text-sm text-orange-100">Week Streak 🔥</p>
                 </div>
               </div>
-            )}
-          </div>
 
-          {userStreak.canPostThisWeek ? (
+              <div className="bg-white/20 backdrop-blur-md rounded-xl p-3 mb-3 space-y-2">
+                <div className="flex items-start gap-2 text-xs sm:text-sm">
+                  <Calendar className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-orange-100">Last Post</p>
+                    <p className="font-semibold">{new Date(userStreak.lastPostDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</p>
+                  </div>
+                </div>
+                {!userStreak.canPostThisWeek && (
+                  <div className="flex items-start gap-2 text-xs sm:text-sm">
+                    <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-orange-100">Next Post Available</p>
+                      <p className="font-semibold">{new Date(userStreak.nextPostDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {userStreak && userStreak.canPostThisWeek ? (
             <div className="bg-green-500/80 backdrop-blur-md rounded-xl p-2.5 text-center">
               <p className="text-xs font-semibold">✅ You can post this week!</p>
             </div>
